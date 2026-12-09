@@ -14,6 +14,7 @@ import { entryToMovie, exportText, parseText, pickBestMatch, withRecommender, ty
 import { sanitizeRecommender } from "@/lib/validation";
 import { randomIndex, targetRotation } from "@/lib/roulette";
 import { posterUrl } from "@/lib/poster";
+import { countRecommenders, matchesFilter, NO_RECOMMENDER, type RecommenderFilter } from "@/lib/recommenders";
 import { AUTHOR_NAME, AUTHOR_URL } from "@/lib/site";
 
 export default function Home() {
@@ -25,6 +26,7 @@ export default function Home() {
   const [picked, setPicked] = useState<Movie | null>(null);
   const [showWatched, setShowWatched] = useState(false);
   const [showNoStreaming, setShowNoStreaming] = useState(false);
+  const [filter, setFilter] = useState<RecommenderFilter>("all");
   const dialogRef = useRef<HTMLDialogElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -49,6 +51,16 @@ export default function Home() {
 
   const { suggestions, watched, noStreaming } = state;
   const hasAny = suggestions.length > 0 || watched.length > 0 || noStreaming.length > 0;
+  // Filtro por quem indicou: só aparece se alguém foi marcado. A roleta gira só com os filmes filtrados.
+  const recommenders = countRecommenders(suggestions);
+  const showFilter = recommenders.people.length > 0;
+  const activeFilter: RecommenderFilter =
+    !showFilter ||
+    (filter === NO_RECOMMENDER ? recommenders.none === 0 : filter !== "all" && !recommenders.people.some((p) => p.key === filter))
+      ? "all"
+      : filter;
+  const pool = activeFilter === "all" ? suggestions : suggestions.filter((m) => matchesFilter(m, activeFilter));
+  const filterName = recommenders.people.find((p) => p.key === activeFilter)?.name;
   const isAdded = useCallback((id: number) => suggestions.some((m) => m.id === id), [suggestions]);
 
   /** Mostra o toast de confirmação no rodapé. */
@@ -254,15 +266,15 @@ export default function Home() {
   }
 
   function spin() {
-    if (spinning || suggestions.length === 0) return;
+    if (spinning || pool.length === 0) return;
     setPicked(null);
-    const idx = randomIndex(suggestions.length);
-    setPendingId(suggestions[idx].id);
+    const idx = randomIndex(pool.length);
+    setPendingId(pool[idx].id);
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const next = targetRotation(idx, suggestions.length, rotation, reduce ? 0 : 5);
+    const next = targetRotation(idx, pool.length, rotation, reduce ? 0 : 5);
     if (reduce) {
       setRotation(next);
-      setPicked(suggestions[idx]);
+      setPicked(pool[idx]);
       return;
     }
     setSpinning(true);
@@ -288,10 +300,16 @@ export default function Home() {
 
       <section className="layout">
         <div className="wheel-col">
-          <Wheel movies={suggestions} rotation={rotation} spinning={spinning} onSpinEnd={onSpinEnd} />
-          <button className="btn primary big" onClick={spin} disabled={spinning || suggestions.length === 0}>
+          <Wheel movies={pool} rotation={rotation} spinning={spinning} onSpinEnd={onSpinEnd} />
+          <button className="btn primary big" onClick={spin} disabled={spinning || pool.length === 0}>
             {spinning ? "Girando…" : suggestions.length === 0 ? "Adicione filmes para girar" : "🎲 Girar a roleta"}
           </button>
+          {activeFilter !== "all" && (
+            <p className="wheel-filter-note">
+              Só {activeFilter === NO_RECOMMENDER ? "filmes sem indicação" : <>indicados por <strong>{filterName}</strong></>} ·{" "}
+              <button type="button" className="link-btn" onClick={() => setFilter("all")} disabled={spinning}>ver todos</button>
+            </p>
+          )}
         </div>
 
         <div className="list-col">
@@ -324,11 +342,30 @@ export default function Home() {
             </p>
           )}
 
+          {showFilter && (
+            <div className="rec-filter" role="group" aria-label="Filtrar por quem indicou">
+              <span className="rec-filter-label">Indicados por</span>
+              <button type="button" className="chip" aria-pressed={activeFilter === "all"} onClick={() => setFilter("all")} disabled={spinning}>
+                Todos <span className="chip-n">{suggestions.length}</span>
+              </button>
+              {recommenders.people.map((p) => (
+                <button key={p.key} type="button" className="chip" aria-pressed={activeFilter === p.key} onClick={() => setFilter(p.key)} disabled={spinning}>
+                  {p.name} <span className="chip-n">{p.count}</span>
+                </button>
+              ))}
+              {recommenders.none > 0 && (
+                <button type="button" className="chip muted-chip" aria-pressed={activeFilter === NO_RECOMMENDER} onClick={() => setFilter(NO_RECOMMENDER)} disabled={spinning}>
+                  Sem indicação <span className="chip-n">{recommenders.none}</span>
+                </button>
+              )}
+            </div>
+          )}
+
           {suggestions.length === 0 ? (
             <p className="empty">Nenhuma sugestão ainda. Use a busca acima para adicionar filmes. 🍿</p>
           ) : (
             <ul className="movie-list">
-              {suggestions.map((m) => (
+              {pool.map((m) => (
                 <li key={m.id}>
                   <MovieCard movie={m} meta={<ProvidersInline movieId={m.id} title={m.title} />}>
                     <RecommenderTag name={m.recommendedBy} title={m.title} disabled={spinning} onChange={(name) => setRecommendedBy(m.id, name)} />

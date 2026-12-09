@@ -197,3 +197,18 @@ img { display: block; }
 .toast-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+
+/* Filtro por quem indicou */
+.rec-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -4px 0 12px; }
+.rec-filter-label { color: var(--muted); font-size: .78rem; margin-right: 2px; }
+.chip { font: inherit; font-size: .8rem; line-height: 1.2; display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--muted); cursor: pointer; transition: border-color .15s, color .15s, background .15s; }
+.chip:hover:not(:disabled) { color: var(--text); border-color: var(--accent); }
+.chip[aria-pressed="true"] { background: var(--surface-2); border-color: var(--accent); color: var(--text); }
+.chip:disabled { opacity: .5; cursor: default; }
+.chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.chip-n { font-size: .72rem; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+.muted-chip { font-style: italic; }
+.wheel-filter-note { margin: 0; font-size: .82rem; color: var(--muted); text-align: center; }
+.wheel-filter-note strong { color: var(--text); }
+.link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.link-btn:disabled { opacity: .5; cursor: default; }
