@@ -10,7 +10,7 @@ import Toast, { type ToastData } from "@/components/Toast";
 import { ProvidersFull, ProvidersInline } from "@/components/WatchProviders";
 import type { Movie } from "@/lib/types";
 import { emptyState, loadState, mergeState, MAX_IMPORT_BYTES, parseImport, saveState, type SavedState } from "@/lib/storage";
-import { entryToMovie, exportText, parseText, pickBestMatch, withRecommender, type TextEntry } from "@/lib/textList";
+import { entryToMovie, exportText, hasWatchedDate, parseText, pickBestMatch, withRecommender, type TextEntry } from "@/lib/textList";
 import { sanitizeRecommender } from "@/lib/validation";
 import { randomIndex, targetRotation } from "@/lib/roulette";
 import { posterUrl } from "@/lib/poster";
@@ -213,7 +213,7 @@ export default function Home() {
       const batch = entries.slice(i, i + 4);
       setImporting(`Importando ${label}… ${Math.min(offset + i + batch.length, total)}/${total}`);
       const res = await Promise.all(batch.map(resolveEntry));
-      res.forEach((m, j) => (m ? found.push(m) : missing.push(batch[j].title)));
+      res.forEach((m, j) => (m ? found.push(batch[j].watchedAt ? { ...m, watchedAt: batch[j].watchedAt } as Movie : m) : missing.push(batch[j].title)));
     }
     return { found, missing };
   }
@@ -238,7 +238,7 @@ export default function Home() {
         const nos = await resolveAll(parsed.noStreaming, "filmes", parsed.suggestions.length + parsed.watched.length, total);
         const now = new Date().toISOString();
         const uniq = (list: Movie[]) => list.filter((m, i) => list.findIndex((x) => x.id === m.id) === i);
-        incoming = { suggestions: uniq(sug.found), watched: uniq(wat.found).map((m) => ({ ...m, watchedAt: now })), noStreaming: uniq(nos.found) };
+        incoming = { suggestions: uniq(sug.found), watched: uniq(wat.found).map((m) => ({ ...m, watchedAt: (m as Movie & { watchedAt?: string }).watchedAt ?? now })), noStreaming: uniq(nos.found) };
         missing = [...sug.missing, ...wat.missing, ...nos.missing];
       }
       setImporting(null);
@@ -387,7 +387,15 @@ export default function Home() {
                   <li key={m.id}>
                     <span>
                       {m.title} {m.year && <span className="muted">({m.year})</span>}
-                      {m.recommendedBy && <span className="muted"> · indicado por {m.recommendedBy}</span>}
+                      {(m.recommendedBy || hasWatchedDate(m.watchedAt)) && (
+                        <span className="row-meta">
+                          {m.recommendedBy && <>indicado por {m.recommendedBy}</>}
+                          {m.recommendedBy && hasWatchedDate(m.watchedAt) && " · "}
+                          {hasWatchedDate(m.watchedAt) && (
+                            <>assistido em <time dateTime={m.watchedAt}>{new Date(m.watchedAt).toLocaleDateString("pt-BR")}</time></>
+                          )}
+                        </span>
+                      )}
                     </span>
                     <button className="btn ghost small" onClick={() => restore(m.id)}>Voltar para a lista</button>
                   </li>
@@ -404,7 +412,7 @@ export default function Home() {
                   <li key={m.id}>
                     <span>
                       {m.title} {m.year && <span className="muted">({m.year})</span>}
-                      {m.recommendedBy && <span className="muted"> · indicado por {m.recommendedBy}</span>}
+                      {m.recommendedBy && <span className="row-meta">indicado por {m.recommendedBy}</span>}
                     </span>
                     <span className="row-actions">
                       <button className="btn ghost small" onClick={() => backToRoulette(m.id)} disabled={spinning}>Voltar para a roleta</button>

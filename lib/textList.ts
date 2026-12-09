@@ -18,9 +18,23 @@ export interface TextEntry {
   imdbId: string | null;
   /** Quem indicou, vindo da marca [por:…] (opcional) */
   recommendedBy?: string | null;
+  /** Data em que foi assistido, vinda da marca [em:AAAA-MM-DD] (opcional) */
+  watchedAt?: string | null;
 }
 
-function line(m: Movie): string {
+/** Data local no formato AAAA-MM-DD. */
+function ymd(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** Só datas reais (o histórico antigo sem data usa 1970). */
+export function hasWatchedDate(iso: string | null | undefined): iso is string {
+  if (!iso) return false;
+  const t = Date.parse(iso);
+  return !Number.isNaN(t) && t > Date.UTC(2000, 0, 1);
+}
+
+function line(m: Movie & { watchedAt?: string }): string {
   const title = m.title.replace(/[\r\n[\]]/g, " ").trim();
   let s = title;
   if (m.year) s += ` (${m.year})`;
@@ -28,6 +42,7 @@ function line(m: Movie): string {
   if (m.imdbId) s += ` [imdb:${m.imdbId}]`;
   const by = sanitizeRecommender(m.recommendedBy);
   if (by) s += ` [por:${by}]`;
+  if (hasWatchedDate(m.watchedAt)) s += ` [em:${ymd(new Date(m.watchedAt))}]`;
   return s;
 }
 
@@ -41,6 +56,7 @@ export function exportText(state: SavedState, now = new Date()): string {
     `# Exportada em ${now.toISOString().slice(0, 10)}. Um filme por linha.`,
     "# Você pode escrever só o título (ex.: Matrix ou Matrix (1999)) que a roleta busca o filme ao importar.",
     "# Para dizer quem indicou, adicione [por:Nome] no fim da linha (ex.: Matrix (1999) [por:Ana]).",
+    "# Nos assistidos, [em:AAAA-MM-DD] guarda o dia em que o filme foi visto.",
     "",
     SUGGESTIONS,
     ...state.suggestions.map(line),
@@ -72,6 +88,12 @@ function parseLine(raw: string): TextEntry | null {
     recommendedBy = sanitizeRecommender(name);
     return "";
   });
+  let watchedAt: string | null = null;
+  s = s.replace(/\[\s*(?:em|assistido\s+em)\s*:\s*(\d{4})-(\d{2})-(\d{2})\s*\]/i, (_, y, m, d) => {
+    const dt = new Date(Number(y), Number(m) - 1, Number(d), 12);
+    if (dt.getMonth() === Number(m) - 1 && hasWatchedDate(dt.toISOString()) && dt.getTime() <= Date.now() + 864e5) watchedAt = dt.toISOString();
+    return "";
+  });
   s = s.trim();
   let year: string | null = null;
   const ym = s.match(/\s*\((\d{4})\)\s*$/);
@@ -82,7 +104,10 @@ function parseLine(raw: string): TextEntry | null {
   // eslint-disable-next-line no-control-regex
   const title = s.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
   if (!title && !tmdbId) return null;
-  return recommendedBy ? { title, year, tmdbId, imdbId, recommendedBy } : { title, year, tmdbId, imdbId };
+  const e: TextEntry = { title, year, tmdbId, imdbId };
+  if (recommendedBy) e.recommendedBy = recommendedBy;
+  if (watchedAt) e.watchedAt = watchedAt;
+  return e;
 }
 
 /**

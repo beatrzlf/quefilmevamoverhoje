@@ -10,7 +10,7 @@ describe("txt", () => {
     expect(txt).toContain("Matrix (1999) [tmdb:603] [imdb:tt0133093]");
     const p = parseText(txt);
     expect(p.suggestions).toEqual([{ title: "Matrix", year: "1999", tmdbId: 603, imdbId: "tt0133093" }]);
-    expect(p.watched).toEqual([{ title: "Up: Altas Aventuras", year: "2009", tmdbId: 14160, imdbId: null }]);
+    expect(p.watched).toEqual([{ title: "Up: Altas Aventuras", year: "2009", tmdbId: 14160, imdbId: null, watchedAt: expect.any(String) }]);
   });
   it("aceita lista simples digitada à mão", () => {
     const p = parseText("Matrix\n- Cidade de Deus (2002)\n2. Parasita\n\n");
@@ -59,5 +59,31 @@ describe("streaming não encontrado", () => {
     const p = parseText("[Sugestões]\nMatrix\n\n[Já assistidos]\nUp");
     expect(p.noStreaming).toEqual([]);
     expect(p.watched).toHaveLength(1);
+  });
+});
+
+describe("data em que foi assistido", () => {
+  it("exporta [em:AAAA-MM-DD] nos assistidos e lê de volta", () => {
+    const at = new Date(2026, 10, 30, 21).toISOString();
+    const txt = exportText({
+      suggestions: [],
+      watched: [{ id: 603, title: "Matrix", originalTitle: "Matrix", year: "1999", overview: "", posterPath: null, rating: null, watchedAt: at }],
+      noStreaming: [],
+    });
+    expect(txt).toContain("Matrix (1999) [tmdb:603] [em:2026-11-30]");
+    const p = parseText(txt);
+    expect(p.watched[0].title).toBe("Matrix");
+    expect(new Date(p.watched[0].watchedAt!).getDate()).toBe(30);
+  });
+
+  it("não exporta data desconhecida (1970) e ignora datas inválidas ou futuras", () => {
+    const txt = exportText({
+      suggestions: [],
+      watched: [{ id: 1, title: "Up", originalTitle: "Up", year: null, overview: "", posterPath: null, rating: null, watchedAt: new Date(0).toISOString() }],
+      noStreaming: [],
+    });
+    expect(txt).toContain("[Já assistidos]\nUp [tmdb:1]\n");
+    const p = parseText("[Já assistidos]\nUp [em:2026-02-31]\nDuna [em:2999-01-01]");
+    expect(p.watched.map((e) => [e.title, e.watchedAt])).toEqual([["Up", undefined], ["Duna", undefined]]);
   });
 });
